@@ -42,7 +42,7 @@
 <script>
 
 const campo=document.getElementById('consulta'),estado=document.getElementById('estado'),resultados=document.getElementById('resultados'),seleccion=document.getElementById('seleccion');
-const LIVE='https://script.google.com/macros/s/AKfycbzP7C_6ztY-vesysVVTIDEllVDC2GiVnudK1z-LeVfPq4GRM11Yh3WXil-_CbZfaZZF/exec';
+const LIVE='https://rpcaurkrkmsreiiwpiwi.supabase.co/functions/v1/fusaya-app/tarifas';
 let lugares=[], aviso='',seleccionActual=null,limite=12,totalResultados=0;
 function normal(s){return String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim()}
 function indexar(rows){return rows.map(item=>{const nombre=normal(item.lugar);return {item,nombre,txt:[nombre,normal(item.zona),normal(item.municipio),normal(item.tipo)].join(' ')}})}
@@ -60,15 +60,15 @@ function pintar(){
  if(aviso)estado.textContent+=' '+aviso;
 }
 campo.addEventListener('input',()=>{seleccionActual=null;limite=12;document.getElementById('copyStatus').textContent='';document.getElementById('limpiar').hidden=!campo.value;pintar()});
-let cargando=false;
-async function cargar(){
- if(cargando)return;cargando=true;
+let cargando=false,ultimoIntento=0;
+async function cargar(forzar=false){
+ if(cargando||(!forzar&&Date.now()-ultimoIntento<45000))return;cargando=true;ultimoIntento=Date.now();
  try{
   let rows;
   try{
    if(!LIVE)throw Error();
-   const r=await fetch(LIVE,{cache:'no-store',signal:typeof AbortSignal.timeout==='function'?AbortSignal.timeout(15000):undefined});
-   rows=await r.json();if(!Array.isArray(rows)||!rows.length)throw Error();aviso='';
+   const r=await fetch(LIVE,{cache:'no-store',signal:typeof AbortSignal.timeout==='function'?AbortSignal.timeout(5000):undefined});
+   if(!r.ok)throw Error();rows=await r.json();if(!Array.isArray(rows)||!rows.length)throw Error();aviso='';
    try{localStorage.setItem('fusaya-tarifas-v3',JSON.stringify(rows))}catch{}
   }catch{
    if(LIVE)aviso='Sin actualización. Confirma el precio con la oficina.';
@@ -78,7 +78,7 @@ async function cargar(){
   lugares=indexar(rows);pintar();
   if(seleccionActual){
    const match=rows.find(v=>['lugar','tipo','zona','municipio'].every(k=>v[k]===seleccionActual[k]));
-   if(match)seleccionarLugar(match);
+   if(match)seleccionarLugar(match);else{seleccionActual=null;aviso='El destino cambió; busca nuevamente.';pintar()}
   }
  }catch{aviso='No se pudo cargar el catálogo. Revisa tu conexión y actualiza.';estado.textContent=aviso}
  finally{cargando=false}
@@ -90,7 +90,7 @@ async function inicio(){
  if(!lugares.length){lugares=indexar(rows);aviso='Verificando actualización…';pintar()}}catch{}
  await cargar();
 }
-inicio();document.addEventListener('visibilitychange',()=>{if(!document.hidden)cargar()});window.addEventListener('online',cargar);
+inicio();document.addEventListener('visibilitychange',()=>{if(!document.hidden)cargar()});window.addEventListener('online',()=>cargar(true));
     function mostrarResultados(lista) {
 
       resultados.replaceChildren();totalResultados=lista.length;
@@ -281,5 +281,5 @@ inicio();document.addEventListener('visibilitychange',()=>{if(!document.hidden)c
   
 document.querySelectorAll('[data-destino]').forEach(b=>b.addEventListener('click',()=>{campo.value=b.dataset.destino;campo.dispatchEvent(new Event('input',{bubbles:true}));}));
 document.getElementById('limpiar').addEventListener('click',()=>{campo.value='';campo.dispatchEvent(new Event('input',{bubbles:true}));campo.focus()});
-document.getElementById('copiar').addEventListener('click',async()=>{if(!seleccionActual)return;const status=document.getElementById('copyStatus');const msg='FUSAYA · Tarifa de '+(seleccionActual.lugar||'')+': '+formatearPrecio(seleccionActual.precio)+' COP. Confirma los recargos con administración. https://tarifas.fusaya.com.co/';try{await navigator.clipboard.writeText(msg);status.textContent='Tarifa copiada.'}catch{status.textContent='No se pudo copiar automáticamente; selecciona y copia el valor mostrado.'}});
+document.getElementById('copiar').addEventListener('click',async()=>{if(!seleccionActual)return;const status=document.getElementById('copyStatus');if(aviso){status.textContent='Espera la validación o confirma el precio con administración antes de copiar.';return}const msg='FUSAYA · Tarifa de '+(seleccionActual.lugar||'')+': '+formatearPrecio(seleccionActual.precio)+' COP. Confirma los recargos con administración. https://tarifas.fusaya.com.co/';try{await navigator.clipboard.writeText(msg);status.textContent='Tarifa copiada.'}catch{status.textContent='No se pudo copiar automáticamente; selecciona y copia el valor mostrado.'}});
 </script></body></html>
